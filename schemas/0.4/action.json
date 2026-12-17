@@ -1,0 +1,81 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://guardrails.md/0.4/action.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "id", "action", "resource", "attributes"],
+  "properties": {
+    "version": {
+      "const": "0.4"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+    },
+    "action": {
+      "$ref": "#/definitions/action"
+    },
+    "resource": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "pattern": "^[^\\x00-\\x1f\\x7f]+$"
+    },
+    "attributes": {
+      "type": "object",
+      "maxProperties": 64,
+      "propertyNames": {
+        "$ref": "#/definitions/key"
+      },
+      "additionalProperties": {
+        "$ref": "#/definitions/value"
+      }
+    }
+  },
+  "definitions": {
+    "action": {
+      "enum": [
+        "filesystem.read",
+        "filesystem.write",
+        "filesystem.delete",
+        "filesystem.patch",
+        "shell.execute",
+        "mcp.call",
+        "agent.spawn",
+        "network.request",
+        "git.push",
+        "database.drop",
+        "deployment.create",
+        "email.send",
+        "payment.create",
+        "plan.update",
+        "message.send",
+        "credential.use",
+        "compute.run"
+      ]
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$",
+      "not": {
+        "const": "constructor"
+      }
+    },
+    "value": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 4096
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      ]
+    }
+  }
+}

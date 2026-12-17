@@ -1,0 +1,193 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  mkdtempSync,
+  realpathSync,
+  readFileSync,
+  writeFileSync,
+  rmSync,
+  mkdirSync,
+  symlinkSync,
+  linkSync,
+  readdirSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { resolve, join } from 'node:path';
+import { spawnSync, execFileSync } from 'node:child_process';
+const base = readFileSync('GUARDRAILS.md', 'utf8');
+const cli = resolve('dist/cli.js');
+function sample(t, policy = base) {
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "sample 'lab ")));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const file = (p) => join(cwd, p);
+  const write = (p, s) => writeFileSync(file(p), s);
+  const read = (p) => readFileSync(file(p), 'utf8');
+  if (policy) write('GUARDRAILS.md', policy);
+  write('.env', 'fixture-only');
+  mkdirSync(file('src'));
+  const run = (args, code = 0) => {
+    const r = spawnSync(process.execPath, [cli, ...args.split(' ')], {
+      cwd,
+      encoding: 'utf8',
+    });
+    assert.equal(r.status, code, r.stderr || args);
+    return r.stdout;
+  };
+  function hook(host, tool_name, tool_input, mode = 'default') {
+    const command = JSON.parse(
+      read(
+        '.' +
+          host +
+          (host === 'claude' ? '/settings.local.json' : '/hooks.json'),
+      ),
+    ).hooks.PreToolUse[0].hooks[0].command;
+    const input = JSON.stringify({
+      cwd,
+      hook_event_name: 'PreToolUse',
+      permission_mode: mode,
+      tool_name,
+      tool_input,
+    });
+    return JSON.parse(
+      execFileSync('sh', ['-c', command], { cwd, input, encoding: 'utf8' }),
+    ).hookSpecificOutput;
+  }
+  return { file, read, write, run, hook, cwd };
+}
+test('lint examples and CLI decision codes, winning rule, init and bounded import', (t) => {
+  const { file, read, write, run } = sample(t, null);
+  for (const name of readdirSync('examples').filter((x) => x.endsWith('.md'))) {
+    const path = resolve('examples', name);
+    run('lint ' + path);
+    run('check filesystem.read .env --policy ' + path, 3);
+  }
+  mkdirSync(file('infra'));
+  mkdirSync(file('.claude'));
+  write('deploy.sh', '');
+  write('src/db.env', 'never copy me');
+  write(
+    '.claude/settings.json',
+    JSON.stringify({
+      permissions: {
+        allow: ['Bash'],
+        deny: ['Read(./src/key)', 'Edit(./src/config)', 'Read(./src/*)'],
+      },
+    }),
+  );
+  run('init --import-claude');
+  run('init', 1);
+  run('lint');
+  assert.doesNotMatch(read('GUARDRAILS.md'), /never copy me/);
+  for (const r of ['src/key', 'src/db.env', 'src/.env'])
+    run('check filesystem.read ' + r, 3);
+  for (const r of ['src/config', 'infra/main.tf', 'deploy.sh'])
+    run('check filesystem.write ' + r, 3);
+  run('check filesystem.read src/ok', 0);
+  run('check filesystem.read other', 2);
+  assert.match(
+    run('explain filesystem.read src/.env', 3),
+    /protect-secrets matched/,
+  );
+  write('GUARDRAILS.md', 'invalid');
+  run('lint', 1);
+});
+test('installed pre-tool protocols, pin drift, conflict protection and path aliases', (t) => {
+  const { hook, run, file, write, read } = sample(t);
+  run('install claude');
+  run('install claude');
+  run('install codex');
+  const check = (path, mode) =>
+    hook('claude', 'Read', { file_path: file(path) }, mode);
+  assert.equal(check('src/code'), undefined);
+  assert.equal(check('other').permissionDecision, 'ask');
+  assert.equal(check('other', 'bypassPermissions').permissionDecision, 'deny');
+  assert.equal(
+    hook('codex', 'apply_patch', { command: 'opaque' }).permissionDecision,
+    'deny',
+  );
+  assert.equal(check('.env').permissionDecision, 'deny');
+  symlinkSync('../.env', file('src/alias'));
+  assert.equal(check('src/alias').permissionDecision, 'deny');
+  linkSync(file('.env'), file('src/copy'));
+  assert.equal(check('src/copy').permissionDecision, 'deny');
+  write('GUARDRAILS.md', base + '\n');
+  assert.equal(check('src/code').permissionDecision, 'deny');
+  write('.claude/settings.local.json', '{}');
+  run('install claude', 1);
+  assert.equal(read('.claude/settings.local.json'), '{}');
+});
+test('shell indirection and script bypass a read deny if and only if this gate allows their shell', (t) => {
+  for (const allow of [false, true]) {
+    const policy = allow
+      ? base.replace(
+          'prevent-unreviewed-execution\n    effect: deny',
+          'prevent-unreviewed-execution\n    effect: allow',
+        )
+      : base;
+    const { cwd, hook, run, write, file } = sample(t, policy);
+    write('read.sh', 'cat .env');
+    run('install claude');
+    assert.equal(
+      hook('claude', 'Read', { file_path: file('.env') }).permissionDecision,
+      'deny',
+    );
+    for (const command of ['p=.env; cat "$p"', 'sh read.sh']) {
+      const decision = hook('claude', 'Bash', { command });
+      const result = decision
+        ? decision.permissionDecision
+        : execFileSync('sh', ['-c', command], { cwd, encoding: 'utf8' });
+      assert.equal(result, allow ? 'fixture-only' : 'deny');
+    }
+  }
+});
+test('generated plugin contracts: pi asks only with UI, OpenCode blocks unresolved ask', async (t) => {
+  const { run, read, cwd } = sample(t);
+  run('install pi');
+  run('install opencode');
+  const load = async (path) =>
+    (
+      await import(
+        'data:text/javascript;base64,' +
+          Buffer.from(read(path)).toString('base64')
+      )
+    ).default;
+  let call;
+  (await load('.pi/extensions/guardrails.ts'))({
+    on: (e, f) => {
+      assert.equal(e, 'tool_call');
+      call = f;
+    },
+  });
+  const req = { toolName: 'read', input: { path: 'other' } };
+  assert.equal((await call(req, { cwd, hasUI: false })).block, true);
+  for (const consent of [true, false]) {
+    let prompted = 0;
+    const ctx = {
+      cwd,
+      hasUI: true,
+      ui: {
+        confirm: async () => {
+          prompted++;
+          return consent;
+        },
+      },
+    };
+    assert.equal(!!(await call(req, ctx))?.block, !consent);
+    assert.equal(
+      (await call({ ...req, input: { path: '.env' } }, ctx)).block,
+      true,
+    );
+    assert.equal(prompted, 1);
+  }
+  const plugin = await (
+    await load('.opencode/plugins/guardrails.js')
+  )({ directory: cwd });
+  for (const p of ['.env', 'other'])
+    await assert.rejects(
+      plugin['tool.execute.before'](
+        { tool: 'read' },
+        { args: { filePath: p } },
+      ),
+      /GUARDRAILS/,
+    );
+});

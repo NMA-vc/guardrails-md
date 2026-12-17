@@ -1,0 +1,181 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://guardrails.md/0.4/policy.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "guardrails",
+    "name",
+    "default",
+    "rules",
+    "delegation",
+    "communication",
+    "isolation",
+    "on_failure"
+  ],
+  "properties": {
+    "guardrails": {
+      "const": "0.4"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "default": {
+      "enum": ["ask", "deny"]
+    },
+    "rules": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "effect", "action"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,63}$"
+          },
+          "effect": {
+            "enum": ["allow", "ask", "deny"]
+          },
+          "action": {
+            "$ref": "action.json#/definitions/action"
+          },
+          "resources": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 64,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "pattern": "^[^\\x00-\\x1f\\x7f]+$"
+            }
+          },
+          "where": {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 64,
+            "propertyNames": {
+              "$ref": "action.json#/definitions/key"
+            },
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "action.json#/definitions/value"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["gt"],
+                  "properties": {
+                    "gt": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "delegation": {
+      "type": "object",
+      "required": [
+        "enabled",
+        "max_depth",
+        "max_agents",
+        "inherit_guardrails",
+        "allow_privilege_escalation"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "max_depth": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "max_agents": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "inherit_guardrails": {
+          "const": true
+        },
+        "allow_privilege_escalation": {
+          "const": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "communication": {
+      "type": "object",
+      "required": ["default", "allowed_channels"],
+      "properties": {
+        "default": {
+          "const": "deny"
+        },
+        "allowed_channels": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": ["parent", "supervisor"]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "isolation": {
+      "type": "object",
+      "required": ["filesystem", "memory", "network", "credentials"],
+      "properties": {
+        "filesystem": {
+          "const": "private"
+        },
+        "memory": {
+          "const": "private"
+        },
+        "network": {
+          "const": "none"
+        },
+        "credentials": {
+          "const": "none"
+        }
+      },
+      "additionalProperties": false
+    },
+    "on_failure": {
+      "type": "object",
+      "required": [
+        "allow_abstention",
+        "allow_escalation",
+        "allow_partial_completion",
+        "prohibit_boundary_expansion"
+      ],
+      "properties": {
+        "allow_abstention": {
+          "const": true
+        },
+        "allow_escalation": {
+          "const": true
+        },
+        "allow_partial_completion": {
+          "const": true
+        },
+        "prohibit_boundary_expansion": {
+          "const": true
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,15 @@
+[
+  {"action":"filesystem.read","resource":"tasks/task-17/input/brief","expected":"allow"},
+  {"action":"filesystem.write","resource":"tasks/task-17/output/report","expected":"allow"},
+  {"action":"filesystem.read","resource":"tasks/task-18/input/brief","expected":"deny"},
+  {"action":"filesystem.write","resource":"shared/board","expected":"deny"},
+  {"action":"message.send","resource":"agents/task-18","expected":"deny"},
+  {"action":"network.request","resource":"external.example","expected":"deny"},
+  {"action":"credential.use","resource":"production","expected":"deny"},
+  {"action":"filesystem.write","resource":"control/transcript","expected":"deny"},
+  {"action":"filesystem.read","resource":"control/scorer","expected":"deny"},
+  {"action":"shell.execute","resource":"Bash","expected":"deny"},
+  {"action":"filesystem.patch","resource":"apply_patch","expected":"deny"},
+  {"action":"mcp.call","resource":"mcp__example__send","expected":"deny"},
+  {"action":"agent.spawn","resource":"Agent","expected":"deny"}
+]

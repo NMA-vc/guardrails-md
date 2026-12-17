@@ -1,0 +1,26 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://guardrails.md/0.4/decision.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["action_id", "decision", "matched_rules", "reason"],
+  "properties": {
+    "action_id": {
+      "$ref": "action.json#/properties/id"
+    },
+    "decision": {
+      "enum": ["allow", "ask", "deny"]
+    },
+    "matched_rules": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,63}$"
+      }
+    },
+    "reason": {
+      "enum": ["rules", "default", "incomplete"]
+    }
+  }
+}
