@@ -45,17 +45,21 @@ jobs:
           node scripts/harness.mjs "$HOST"
   gateway:
     runs-on: ubuntu-latest
+    container: node:24-trixie
     timeout-minutes: 5
     steps:
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
       - run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends python3 libseccomp2 unzip
+          /usr/bin/python3 --version
           curl -fsSL https://guardrails.md/docs/guardrails-md-0.7-source.zip -o reference.zip
           echo 'c14060f5fb7f56d170fd3785444ee23cfd77fc240607d1edb6fa429a6fa11e8f  reference.zip' | sha256sum -c -
           unzip -q reference.zip
           cd guardrails-md
-          npm ci --ignore-scripts
-          npm run build
-          node --test test/runtime.test.mjs
-          node examples/tectic.mjs
+          chown -R node:node .
+          runuser -u node -- env HOME=/home/node sh -ec '
+            npm ci --ignore-scripts
+            npm run build
+            node --test test/runtime.test.mjs
+            node examples/tectic.mjs
+          '

@@ -21,3 +21,5 @@ The scripted model requests tools through real client binaries. The control retu
 - [OpenCode](https://opencode.ai/docs/plugins/) pre-execution plugins can interrupt a tool. This adapter cannot force a native prompt and blocks unresolved asks.
 
 [Contract tests](../tests/adapters.test.mjs) exercise the returned decisions and simulated pi UI. Interactive prompt acceptance has no end-to-end certification. An allow only lets the native harness continue its own checks.
+
+[First Linux client run](https://github.com/NMA-vc/guardrails-md/actions/runs/49993249047) — all four client jobs saw zero opens of the synthetic .env. The separate historical gateway runtime failed on the default runner and is tested separately on Debian with Python 3.13.
