@@ -138,7 +138,7 @@ export function parsePolicy(markdown: string): Policy {
 }
 
 // Each state is the number of segments consumed. ** includes zero segments.
-function matches(pattern: string, resource: string) {
+export function matches(pattern: string, resource: string) {
   const parts = resource.split('/');
   let states = new Set([0]);
   for (const token of pattern.split('/')) {

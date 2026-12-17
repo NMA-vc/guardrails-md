@@ -191,3 +191,57 @@ test('generated plugin contracts: pi asks only with UI, OpenCode blocks unresolv
       /GUARDRAILS/,
     );
 });
+
+test('Codex native profile is deterministic, scoped to denies and pinned to the policy', (t) => {
+  const { run, hook, read, write, file } = sample(
+    t,
+    base.replace(
+      'prevent-unreviewed-execution\n    effect: deny',
+      'prevent-unreviewed-execution\n    effect: allow',
+    ),
+  );
+  run('install codex');
+  const profile = read('.codex/config.toml');
+  assert.match(profile, /"\*\*\/\.env" = "deny"/);
+  assert.match(profile, /"\*\*\/\.env\.\*" = "deny"/);
+  assert.doesNotMatch(profile, /src\/|README/);
+  run('install codex');
+  assert.equal(read('.codex/config.toml'), profile);
+  const shell = () => hook('codex', 'Bash', { command: 'cat README.md' });
+  assert.equal(shell(), undefined);
+  write('.codex/config.toml', profile + '# drift');
+  assert.equal(shell().permissionDecision, 'deny');
+  run('verify codex', 1);
+  write('.codex/config.toml', profile);
+  linkSync(file('.env'), file('src/copy'));
+  assert.equal(shell().permissionDecision, 'deny');
+  run('install codex', 1);
+  run('verify codex', 1);
+});
+test('Codex preserves existing config and hook files without partial installs', (t) => {
+  for (const name of ['config.toml', 'hooks.json']) {
+    const { file, read, write, run } = sample(t);
+    mkdirSync(file('.codex'));
+    write('.codex/' + name, 'user owned');
+    run('install codex', 1);
+    assert.equal(read('.codex/' + name), 'user owned');
+    assert.deepEqual(readdirSync(file('.codex')), [name]);
+  }
+});
+test('Codex rejects unsafe aliases, conditions and incompatible glob semantics', (t) => {
+  const { file, run } = sample(t);
+  symlinkSync('src/target', file('src/.env'));
+  run('install codex', 1);
+  for (const changed of [
+    base.replace('**/.env"', '**/file[0]"'),
+    base.replace('**/.env"', '**/file?"'),
+    base.replace(
+      '    action: filesystem.read',
+      '    action: filesystem.read\n    where: {tier: "prod"}',
+    ),
+  ]) {
+    const s = sample(t, changed);
+    s.run('lint');
+    s.run('install codex', 1);
+  }
+});

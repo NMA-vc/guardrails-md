@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { evaluate, type Action, type Policy } from './index.js';
 import { normalize, readPolicy } from './normalize.js';
 import { client, install } from './install.js';
+import { checkConfig, checkPaths, codexProfile } from './codex.js';
 import { init } from './init.js';
 
 const [cmd, ...args] = process.argv.slice(2);
@@ -11,6 +12,7 @@ const help = `guardrails init [--import-claude]
 guardrails lint [FILE]
 guardrails check|explain ACTION RESOURCE [ATTRIBUTES_JSON] [--policy FILE]
 guardrails install claude|codex|pi|opencode
+guardrails verify codex
 Exit 0 = success or allow, 2 = ask, 3 = deny, 1 = invalid`;
 function describe(p: Policy, a: Action) {
   const d = evaluate([p], a);
@@ -46,6 +48,15 @@ function hook() {
     const p = readPolicy(join(root, 'GUARDRAILS.md'), pin);
     const a = normalize(host, event, root);
     const d = describe(p, a);
+    if (host === 'codex' && d.decision === 'allow') {
+      const { config, patterns } = codexProfile(p, pin);
+      try {
+        checkConfig(root, config);
+        if (a.action === 'shell.execute') checkPaths(root, patterns);
+      } catch {
+        throw Error('Codex profile or protected path changed');
+      }
+    }
     decision = d.decision;
     reason = 'GUARDRAILS.md: ' + decision + ' · ' + d.why;
     if (
@@ -78,6 +89,8 @@ function hook() {
 
 try {
   if (cmd === 'hook') hook();
+  else if (cmd === 'verify' && args.length === 1 && args[0] === 'codex')
+    install('codex', true);
   else if (cmd === 'install' && args.length === 1) install(client(args[0]));
   else if (
     cmd === 'init' &&
@@ -121,7 +134,7 @@ try {
   } else if (cmd === '--help' || cmd === '-h') console.log(help);
   else if (cmd === '--version')
     console.log(
-      'guardrails 1.0.1 · policy 0.1 · specification set through 0.14',
+      'guardrails 1.1.0 · policy 0.1 · specification set through 0.14',
     );
   else throw Error(help);
 } catch (e) {

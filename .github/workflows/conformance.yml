@@ -59,6 +59,9 @@ jobs:
             export GUARDRAILS_BIN=dist/guardrails
           fi
           node scripts/harness.mjs "$HOST"
+          if [ "$HOST" = codex ]; then
+            node scripts/codex-profile.mjs
+          fi
   gateway:
     runs-on: ubuntu-latest
     container: node:24-trixie

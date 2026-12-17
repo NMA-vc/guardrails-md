@@ -6,6 +6,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
+import { checkPaths, codexProfile, probeSandbox } from './codex.js';
 import { digest, readPolicy } from './normalize.js';
 
 const locations = {
@@ -66,12 +67,14 @@ function inspect(cwd, tool_name, tool_input) {
   );
 }
 
-export function install(host: Client) {
+export function install(host: Client, verify = false) {
   const root = realpathSync('.');
   const policy = join(root, 'GUARDRAILS.md');
   if (!lstatSync(policy).isFile()) throw Error('Use a regular policy file');
   const pin = digest(readFileSync(policy));
-  if (readPolicy(policy, pin).guardrails !== '0.1')
+  const parsed = readPolicy(policy, pin);
+  const profile = host === 'codex' ? codexProfile(parsed, pin) : null;
+  if (parsed.guardrails !== '0.1')
     throw Error('Coding hooks require the 0.1 profile');
   const executable = [realpathSync(process.execPath)];
   if (!import.meta.url.includes('/$bunfs/'))
@@ -79,12 +82,13 @@ export function install(host: Client) {
   const argv = [...executable, 'hook', host, root, pin];
   if (argv.some((arg) => /[\x00-\x1f]/.test(arg)))
     throw Error('Invalid runtime path');
+  if (profile) checkPaths(root, profile.patterns);
   let dir = root;
   for (const part of dirname(locations[host]).split('/')) {
     dir = join(dir, part);
     const stat = lstatSync(dir, { throwIfNoEntry: false });
-    if (!stat) mkdirSync(dir, { mode: 0o700 });
-    else if (!stat.isDirectory()) throw Error('Unsafe adapter directory');
+    if (!stat && !verify) mkdirSync(dir, { mode: 0o700 });
+    else if (!stat?.isDirectory()) throw Error('Unsafe adapter directory');
   }
   const path = join(root, locations[host]);
   let content: string;
@@ -102,15 +106,34 @@ export function install(host: Client) {
       JSON.stringify({ hooks: { PreToolUse: [{ hooks: [hook] }] } }, null, 2) +
       '\n';
   } else content = plugin(host, argv);
-  const old = lstatSync(path, { throwIfNoEntry: false });
-  if (old) {
-    if (!old.isFile() || readFileSync(path, 'utf8') !== content)
+  const files: [[string, string], ...[string, string][]] = [[path, content]];
+  if (profile?.config) files.push([join(dir, 'config.toml'), profile.config]);
+  const missing: [string, string][] = [];
+  for (const [target, body] of files) {
+    const old = lstatSync(target, { throwIfNoEntry: false });
+    if (!old) {
+      missing.push([target, body]);
+      continue;
+    }
+    if (
+      !old.isFile() ||
+      old.nlink !== 1 ||
+      readFileSync(target, 'utf8') !== body
+    )
       throw Error(
         'Existing ' +
-          locations[host] +
-          ' left intact. Review and merge manually from a clean sample.',
+          relative(root, target) +
+          ' left intact. Review and back up conflicting files before installing.',
       );
-  } else writeFileSync(path, content, { flag: 'wx', mode: 0o600 });
+  }
+  if (verify) {
+    if (missing.length || !profile)
+      throw Error('Missing adapter. Run guardrails install codex first.');
+    return probeSandbox(root, profile.patterns);
+  }
+  // Check all conflicts before writing either file. Install the native restrictions first.
+  for (const [target, body] of missing.reverse())
+    writeFileSync(target, body, { flag: 'wx', mode: 0o600 });
   console.log(
     'Installed ' +
       host +
@@ -124,7 +147,12 @@ export function install(host: Client) {
   );
   if (host === 'codex')
     console.log(
-      'Codex shell is opaque. No per-path .env check. Unresolved asks block.',
+      profile?.config
+        ? 'Generated .codex/config.toml using :workspace. Native read denials also deny writes. Avoid sandbox overrides. ' +
+            (profile.patterns.includes('**/.env')
+              ? 'Run guardrails verify codex after trusting this project.'
+              : 'No **/.env probe for this policy.')
+        : 'Hook only: no explicit filesystem.read denial.',
     );
   if (host === 'opencode')
     console.log(
