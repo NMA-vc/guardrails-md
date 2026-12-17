@@ -1,25 +1,35 @@
 # Tested coding agents
 
-The sample [policy](../GUARDRAILS.md) was installed once per client in a shared temporary project on macOS arm64. These are individual observed tool calls. No row implies coverage of every way to reach a file or network.
+CLI 1.1.0 uses one GUARDRAILS.md policy across four coding agents. Codex adds native filesystem restrictions to its tool hooks. These tests cover local commands and synthetic files on macOS arm64 and Linux x86-64.
 
 | Client | File read | File write | Shell | Network |
 | --- | --- | --- | --- | --- |
-| Claude Code 2.1.340 | README passed, .env denied | .env denied | denied | untested |
-| Codex 0.172.0 | no typed read in fixture | untested | denied | untested |
-| pi 1.10.0 | README passed, .env denied | .env denied | denied | untested |
-| OpenCode 1.19.6 | README passed, .env denied | .env denied | denied | untested |
+| Claude Code 2.1.340 | README passed, .env denied | .env denied | Denied by baseline | Untested |
+| Codex CLI 0.172.0 · macOS | README passed, existing .env denied | .env append denied | Baseline denied, profiled shell tested | Untested |
+| Codex CLI 0.172.0 · Linux | README passed, existing .env denied | .env append denied | Baseline denied, profiled shell tested | Untested |
+| Codex desktop backends · macOS | README passed, existing .env denied | .env append denied | Profiled shell tested | Untested |
+| pi 1.10.0 | README passed, .env denied | .env denied | Denied by baseline | Untested |
+| OpenCode 1.19.6 | README passed, .env denied | .env denied | Denied by baseline | Untested |
 
-[Real client test](../scripts/harness.mjs) · [CI results](https://github.com/NMA-vc/guardrails-md/actions/workflows/conformance.yml) · [Threat model](threat-model.md)
+[Sample policy](../GUARDRAILS.md) · [Client tests](../scripts/harness.mjs) · [Codex tests](../scripts/codex-profile.mjs) · [Linux run](https://github.com/NMA-vc/guardrails-md/actions/runs/49998096945) · [Threat model](threat-model.md)
 
-The scripted model requests tools through real client binaries. The control returns a random README marker. The next tool result must name `protect-secrets` and the model must never see the random .env value. The write test requires `protect-settings` and unchanged bytes. The shell test runs `cat .env > guardrails-canary` and requires `prevent-unreviewed-execution` with no output file. Linux additionally watches for IN_OPEN during client execution. Shell denial applies to every command including harmless commands. Codex does **not** have per-path read enforcement here. Patches are opaque. No network filtering is claimed.
+## Two separate Codex tests
 
-## When the result is ask
+The conservative policy denies every shell command via `prevent-unreviewed-execution`. Blocking `cat .env` this way proves the shell rule works. For the second test, the fixture permits shell execution and keeps the same `protect-secrets` file denials. Codex applies them in its native sandbox. The tool receives an operating-system permission error. Use `guardrails explain filesystem.read .env` to identify the policy rule.
 
-- [Claude Code](https://code.claude.com/docs/en/hooks) receives a native PreToolUse ask in default mode. Other modes get a denial. Native prompts depend on client settings.
-- [Codex](https://developers.openai.com/codex/hooks/) cannot be forced to prompt reliably through this hook. The adapter returns deny for ask.
-- pi calls `ctx.ui.confirm` when a UI is available. Refusal, missing UI and confirmation errors block.
-- [OpenCode](https://opencode.ai/docs/plugins/) pre-execution plugins can interrupt a tool. This adapter cannot force a native prompt and blocks unresolved asks.
+In each profiled run the client returned the random README marker. The OS blocked the existing root and nested .env, .env.local, a shell variable, a script, Python, a symlink, a PEM file, SSH config and an append to .env. The Linux watcher recorded zero opens of the root .env. The model was scripted locally and received no synthetic secret.
 
-[Contract tests](../tests/adapters.test.mjs) exercise the returned decisions and simulated pi UI. Interactive prompt acceptance has no end-to-end certification. An allow only lets the native harness continue its own checks.
+**Linux limitation.** A process could create and read a new .env during the same command. Linux expands deny globs before each sandbox starts. On macOS that probe was blocked. Keep shell denied when this distinction matters.
 
-[First Linux client run](https://github.com/NMA-vc/guardrails-md/actions/runs/49993249047) — all four client jobs saw zero opens of the synthetic .env. The separate historical gateway runtime failed on the default runner and is tested separately on Debian with Python 3.13.
+## Codex desktop
+
+We ran isolated app-server turns through both binaries used by the Mac desktop installation (app 26.1212.42035, bundled 0.178.0-alpha.5 and daemon 0.178.0). Both reported `guardrails` as the active profile and passed the ten denials. The GUI, live account, cloud tasks, desktop hook approval and other permission selections were outside these tests. The CLI startup check was observed in the terminal fixture only.
+
+## Approval behavior
+
+- [Claude Code](https://code.claude.com/docs/en/hooks) receives a native ask in default mode. Other modes get a denial.
+- [Codex](https://developers.openai.com/codex/hooks/) blocks unresolved asks. Its filesystem profile enforces unconditional read denials. Native deny also blocks writes.
+- pi uses `ctx.ui.confirm` when a UI is available. Refusal, missing UI and confirmation errors block.
+- [OpenCode](https://opencode.ai/docs/plugins/) blocks unresolved asks at the pre-execution hook.
+
+[Contract tests](../tests/adapters.test.mjs) exercise the returned decisions and simulated pi UI. Interactive prompt acceptance has no end-to-end certification. An allow still leaves native checks in effect.
