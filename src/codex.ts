@@ -50,14 +50,21 @@ export function codexProfile(policy: Policy, pin: string) {
     : '';
   return { config, patterns };
 }
-export function checkPaths(root: string, patterns: string[]) {
+export function checkPaths(
+  root: string,
+  patterns: string[],
+  budgetMs = Infinity,
+) {
   if (!patterns.length) return;
+  const deadline = Date.now() + budgetMs;
   const stack = [''];
   while (stack.length) {
     const prefix = stack.pop()!;
     for (const entry of readdirSync(join(root, prefix), {
       withFileTypes: true,
     })) {
+      if (Date.now() > deadline)
+        throw Error('Protected path check exceeded its time budget.');
       const rel = prefix + entry.name;
       const protectedPath = patterns.some((pattern) => matches(pattern, rel));
       if (entry.isSymbolicLink()) {
@@ -133,9 +140,7 @@ export function probeSandbox(root: string, patterns: string[]) {
       throw Error(
         'Codex default sandbox verification failed. Check project trust, installed CLI, sandbox support and conflicting settings.',
       );
-    console.log(
-      'Default Codex CLI sandbox verified: README readable, synthetic .env denied. Explicit sandbox overrides, existing sessions and other clients are outside this check.',
-    );
+    return 'Default Codex CLI sandbox verified: README readable, synthetic .env denied. Explicit sandbox overrides, existing sessions and other clients are outside this check.';
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

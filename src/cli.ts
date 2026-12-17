@@ -4,7 +4,12 @@ import { join } from 'node:path';
 import { evaluate, type Action, type Policy } from './index.js';
 import { normalize, readPolicy } from './normalize.js';
 import { client, install } from './install.js';
-import { checkConfig, checkPaths, codexProfile } from './codex.js';
+import {
+  checkConfig,
+  checkPaths,
+  codexProfile,
+  probeSandbox,
+} from './codex.js';
 import { init } from './init.js';
 
 const [cmd, ...args] = process.argv.slice(2);
@@ -31,6 +36,46 @@ function describe(p: Policy, a: Action) {
           a.resource;
   return { ...d, why };
 }
+function codexStart() {
+  const [root, pin] = args;
+  try {
+    if (!/^[a-f0-9]{64}$/.test(pin) || realpathSync('.') !== root)
+      throw Error();
+    const event = JSON.parse(readFileSync(0, 'utf8'));
+    if (
+      event.hook_event_name !== 'SessionStart' ||
+      realpathSync(event.cwd) !== root
+    )
+      throw Error();
+    const profile = codexProfile(
+      readPolicy(join(root, 'GUARDRAILS.md'), pin),
+      pin,
+    );
+    checkConfig(root, profile.config);
+    checkPaths(root, profile.patterns);
+    const status = probeSandbox(root, profile.patterns);
+    console.log(
+      JSON.stringify({
+        hookSpecificOutput: {
+          hookEventName: 'SessionStart',
+          additionalContext: status,
+        },
+      }),
+    );
+  } catch {
+    const message =
+      'GUARDRAILS.md: cannot verify the default Codex CLI sandbox. Check the trusted project, active profile, pinned files and CLI availability before using real data.';
+    console.log(
+      JSON.stringify({
+        systemMessage: message,
+        hookSpecificOutput: {
+          hookEventName: 'SessionStart',
+          additionalContext: message,
+        },
+      }),
+    );
+  }
+}
 function hook() {
   const [name, root, pin] = args;
   let decision = 'deny',
@@ -52,9 +97,11 @@ function hook() {
       const { config, patterns } = codexProfile(p, pin);
       try {
         checkConfig(root, config);
-        if (a.action === 'shell.execute') checkPaths(root, patterns);
+        if (a.action === 'shell.execute') checkPaths(root, patterns, 6000);
       } catch {
-        throw Error('Codex profile or protected path changed');
+        reason =
+          'GUARDRAILS.md: deny · Codex profile or protected path changed';
+        throw Error();
       }
     }
     decision = d.decision;
@@ -89,6 +136,7 @@ function hook() {
 
 try {
   if (cmd === 'hook') hook();
+  else if (cmd === 'codex-start') codexStart();
   else if (cmd === 'verify' && args.length === 1 && args[0] === 'codex')
     install('codex', true);
   else if (cmd === 'install' && args.length === 1) install(client(args[0]));

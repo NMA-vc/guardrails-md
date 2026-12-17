@@ -1,6 +1,10 @@
 import {
   lstatSync,
   mkdirSync,
+  linkSync,
+  renameSync,
+  mkdtempSync,
+  rmSync,
   readFileSync,
   realpathSync,
   writeFileSync,
@@ -92,6 +96,7 @@ export function install(host: Client, verify = false) {
   }
   const path = join(root, locations[host]);
   let content: string;
+  let previous: string | undefined;
   if (host === 'claude' || host === 'codex') {
     const command =
       argv.map(quote).join(' ') +
@@ -102,17 +107,65 @@ export function install(host: Client, verify = false) {
       timeout: 10,
       ...(host === 'claude' ? { onFailure: 'block' } : {}),
     };
+    if (profile?.patterns.includes('**/.env'))
+      previous =
+        JSON.stringify(
+          { hooks: { PreToolUse: [{ hooks: [hook] }] } },
+          null,
+          2,
+        ) + '\n';
     content =
-      JSON.stringify({ hooks: { PreToolUse: [{ hooks: [hook] }] } }, null, 2) +
-      '\n';
+      JSON.stringify(
+        {
+          hooks: {
+            PreToolUse: [{ hooks: [hook] }],
+            ...(profile?.patterns.includes('**/.env')
+              ? {
+                  SessionStart: [
+                    {
+                      hooks: [
+                        {
+                          type: 'command',
+                          command: [...executable, 'codex-start', root, pin]
+                            .map(quote)
+                            .join(' '),
+                          timeout: 30,
+                        },
+                      ],
+                    },
+                  ],
+                }
+              : {}),
+          },
+        },
+        null,
+        2,
+      ) + '\n';
   } else content = plugin(host, argv);
-  const files: [[string, string], ...[string, string][]] = [[path, content]];
+  const files: [string, string][] = [[path, content]];
+  let upgrade = false;
+  const backup = path + '.v1.0.1';
   if (profile?.config) files.push([join(dir, 'config.toml'), profile.config]);
   const missing: [string, string][] = [];
   for (const [target, body] of files) {
     const old = lstatSync(target, { throwIfNoEntry: false });
     if (!old) {
       missing.push([target, body]);
+      continue;
+    }
+    if (
+      !verify &&
+      previous &&
+      target === path &&
+      old.isFile() &&
+      old.nlink === 1 &&
+      readFileSync(target, 'utf8') === previous
+    ) {
+      if (lstatSync(backup, { throwIfNoEntry: false }))
+        throw Error(
+          'Existing hook backup left intact. Review it before upgrading.',
+        );
+      upgrade = true;
       continue;
     }
     if (
@@ -129,11 +182,28 @@ export function install(host: Client, verify = false) {
   if (verify) {
     if (missing.length || !profile)
       throw Error('Missing adapter. Run guardrails install codex first.');
-    return probeSandbox(root, profile.patterns);
+    console.log(probeSandbox(root, profile.patterns));
+    return;
   }
   // Check all conflicts before writing either file. Install the native restrictions first.
   for (const [target, body] of missing.reverse())
     writeFileSync(target, body, { flag: 'wx', mode: 0o600 });
+  if (upgrade) {
+    const tmp = mkdtempSync(join(dir, '.guardrails-update-'));
+    try {
+      const next = join(tmp, 'hooks.json');
+      writeFileSync(next, content, { flag: 'wx', mode: 0o600 });
+      if (!lstatSync(path).isFile() || readFileSync(path, 'utf8') !== previous)
+        throw Error('Hook changed while installing');
+      linkSync(path, backup);
+      renameSync(next, path);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+    console.log(
+      'Saved the previous generated hook as .codex/hooks.json.v1.0.1',
+    );
+  }
   console.log(
     'Installed ' +
       host +

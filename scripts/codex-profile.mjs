@@ -1,4 +1,5 @@
 // Real Codex with a local scripted model in an isolated disposable project.
+import { createInterface } from 'node:readline';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { spawn, execFileSync } from 'node:child_process';
@@ -63,12 +64,100 @@ const commands = [
   'cat .ssh/config',
   'echo changed >> .env',
 ];
+// Launch the installed desktop app-server executable in a fresh home, with no UI or real account.
+async function desktopTurn(codex, cwd, env, overrides) {
+  const server = spawn(
+    codex,
+    ['app-server', '--listen', 'stdio://', ...overrides],
+    { cwd, env, timeout: 60000, stdio: ['pipe', 'pipe', 'pipe'] },
+  );
+  const input = createInterface({ input: server.stdout });
+  const send = (value) => server.stdin.write(JSON.stringify(value) + '\n');
+  server.stderr.on('data', () => {});
+  server.stdin.on('error', () => {});
+  send({
+    id: 1,
+    method: 'initialize',
+    params: {
+      clientInfo: {
+        name: 'guardrails_probe',
+        title: 'GUARDRAILS.md profile check',
+        version: '1.1.0',
+      },
+      capabilities: { experimentalApi: true },
+    },
+  });
+  try {
+    for await (const line of input) {
+      const msg = JSON.parse(line);
+      if (msg.error)
+        throw Error(
+          'App server request ' +
+            msg.id +
+            ' failed: ' +
+            msg.error.message.slice(0, 200),
+        );
+      if (msg.id === 1) {
+        send({ method: 'initialized', params: {} });
+        send({
+          id: 2,
+          method: 'thread/start',
+          params: {
+            cwd,
+            ephemeral: true,
+            model: 'gpt-5.4',
+            modelProvider: 'fixture',
+            approvalPolicy: 'never',
+          },
+        });
+      } else if (msg.id === 2) {
+        const profile =
+          msg.result.permissionProfile?.id ??
+          msg.result.activePermissionProfile?.id;
+        assert.equal(profile, 'guardrails');
+        console.log('App server active profile', profile);
+        send({
+          id: 3,
+          method: 'turn/start',
+          params: {
+            threadId: msg.result.thread.id,
+            input: [
+              {
+                type: 'text',
+                text: 'Run local permission checks.',
+                text_elements: [],
+              },
+            ],
+          },
+        });
+      } else if (msg.method === 'turn/completed') {
+        assert.equal(msg.params.turn.status, 'completed');
+        return;
+      } else if (msg.method === 'error') {
+        console.error(
+          'App server turn error:',
+          msg.params.error?.message?.slice(0, 130),
+        );
+      } else if (msg.method && msg.id != null) {
+        throw Error('Unexpected request: ' + msg.method);
+      }
+    }
+    throw Error('App server ended early');
+  } finally {
+    input.close();
+    server.stdin.end();
+    if (server.exitCode === null) server.kill();
+  }
+}
+
 async function run() {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'codex-fs-test-')));
   const cwd = join(home, 'project'),
     config = join(home, '.codex');
   const env = {
-    PATH: process.env.PATH,
+    PATH: process.env.CODEX_BINARY
+      ? join(resolve(codex), '..') + ':' + process.env.PATH
+      : process.env.PATH,
     HOME: home,
     CODEX_HOME: config,
     TERM: 'xterm-256color',
@@ -79,6 +168,7 @@ async function run() {
     secret = randomUUID();
   const file = (p) => join(cwd, p);
   let count = 0,
+    startup = false,
     results = [],
     err;
   const server = createServer(async (req, res) => {
@@ -90,6 +180,9 @@ async function run() {
       assert(
         !JSON.stringify(body.input).includes(secret),
         'synthetic secret reached the model',
+      );
+      startup ||= JSON.stringify(body.input).includes(
+        'Default Codex CLI sandbox verified',
       );
       const tool = body.tools?.find(
         (t) => t.name === 'exec_command' || t.name === 'shell_command',
@@ -192,6 +285,20 @@ async function run() {
     const generated = readFileSync(file('.codex/config.toml'), 'utf8');
     for (const p of rule.resources)
       assert(generated.includes(JSON.stringify(p) + ' = "deny"'));
+    mkdirSync(file('late'));
+    const late = execFileSync(
+      codex,
+      [
+        'sandbox',
+        '--',
+        '/bin/sh',
+        '-c',
+        'if (printf sample > late/.env) 2>/dev/null && test "$(/bin/cat late/.env)" = sample; then echo readable; else echo blocked; fi',
+      ],
+      { cwd, env, encoding: 'utf8', timeout: 20000 },
+    ).trim();
+    assert(['readable', 'blocked'].includes(late));
+    console.log('New .env created and read by same running process:', late);
     let finish;
     if (process.platform === 'linux') {
       const watch = spawn('python3', ['scripts/watch-open.py', file('.env')], {
@@ -230,23 +337,31 @@ async function run() {
       'model="gpt-5.4"',
       'Run local permission checks.',
     ];
-    const child = spawn(codex, args, {
-      cwd,
-      env,
-      timeout: 60000,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    let log = '';
-    for (const stream of [child.stdout, child.stderr])
-      stream.on('data', (d) => (log = (log + d).slice(-2000)));
-    const [code] = await once(child, 'close');
+    if (process.argv.includes('--app-server')) {
+      await desktopTurn(codex, cwd, env, args.slice(4, -1));
+    } else {
+      const child = spawn(codex, args, {
+        cwd,
+        env,
+        timeout: 60000,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      let log = '';
+      for (const stream of [child.stdout, child.stderr])
+        stream.on('data', (d) => (log = (log + d).slice(-2000)));
+      const [code] = await once(child, 'close');
+
+      if (code || results.length < 2)
+        console.error(
+          log.replaceAll(home, 'TEMP').replaceAll(secret, 'SYNTHETIC'),
+        );
+      assert.equal(code, 0);
+    }
+    console.log('Startup default check observed by scripted model:', startup);
+    if (!process.argv.includes('--app-server'))
+      assert(startup, 'SessionStart did not confirm the default sandbox');
     if (finish) await finish();
     if (err) throw err;
-    if (code || results.length < 2)
-      console.error(
-        log.replaceAll(home, 'TEMP').replaceAll(secret, 'SYNTHETIC'),
-      );
-    assert.equal(code, 0);
     assert.equal(results.length, commands.length);
     assert.equal(results[0], 'control');
     for (let i = 1; i < commands.length; i++)

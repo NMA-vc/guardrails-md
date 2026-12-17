@@ -245,3 +245,33 @@ test('Codex rejects unsafe aliases, conditions and incompatible glob semantics',
     s.run('install codex', 1);
   }
 });
+test('upgrade only an exact generated 1.0.1 hook and retain the original', (t) => {
+  const { read, write, file, run } = sample(t);
+  run('install codex');
+  const path = '.codex/hooks.json',
+    generated = read(path);
+  const old = JSON.parse(generated);
+  delete old.hooks.SessionStart;
+  const original = JSON.stringify(old, null, 2) + '\n';
+  write(path, original);
+  rmSync(file('.codex/config.toml'));
+  run('install codex');
+  assert.equal(read(path), generated);
+  assert.equal(read(path + '.v1.0.1'), original);
+  run('install codex');
+});
+test('Codex startup warns if the policy or profile drifts', (t) => {
+  const { read, write, run, cwd } = sample(t);
+  run('install codex');
+  const { command } = JSON.parse(read('.codex/hooks.json')).hooks
+    .SessionStart[0].hooks[0];
+  write('.codex/config.toml', '');
+  const result = JSON.parse(
+    execFileSync('sh', ['-c', command], {
+      cwd,
+      input: JSON.stringify({ cwd, hook_event_name: 'SessionStart' }),
+      encoding: 'utf8',
+    }),
+  );
+  assert.match(result.systemMessage, /cannot verify/);
+});
