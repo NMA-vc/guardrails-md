@@ -1,5 +1,9 @@
 name: Conformance
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  release:
+    types: [published]
 permissions:
   contents: read
 jobs:
@@ -42,6 +46,12 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/clients" --no-audit --no-fund "$CLIENT"
           export PATH="$RUNNER_TEMP/clients/node_modules/.bin:$PATH"
+          if [ "$GITHUB_EVENT_NAME" = release ]; then
+            GUARDRAILS_BIN_DIR="$RUNNER_TEMP/bin" sh install.sh
+            export GUARDRAILS_BIN="$RUNNER_TEMP/bin/guardrails"
+            "$GUARDRAILS_BIN" lint
+            "$GUARDRAILS_BIN" explain filesystem.read .env || test "$?" = 3
+          fi
           node scripts/harness.mjs "$HOST"
   gateway:
     runs-on: ubuntu-latest

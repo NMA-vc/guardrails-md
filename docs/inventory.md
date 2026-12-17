@@ -28,3 +28,5 @@ python3 attestation/verify_attested.py --trust anchors.json trial01/kimi trial01
 ```
 
 All eight rows recomputed from the raw archive. The verifier checked 174 records covering 128 model calls and 40 episodes. Signed records bind recorded statements to keys. Bundled keys check internal consistency. Independent trust requires separately retained anchors. This script recounts the evidence. The original model-run orchestrator was unavailable. The trial measures neither coding-agent coverage nor hardware isolation.
+
+[Debian Python 3.13 run](https://github.com/NMA-vc/guardrails-md/actions/runs/49993434584) — all 16 gateway tests passed and the isolated compute example returned 42. The four Linux client probes passed in this run as well.

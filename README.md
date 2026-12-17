@@ -4,6 +4,8 @@ One file for agent permissions. Claude Code, pi and OpenCode can refuse the same
 
 [Compatibility](docs/compatibility.md) · [Threat model and bypass tests](docs/threat-model.md) · [Inventory](docs/inventory.md) · [Releases](https://github.com/NMA-vc/guardrails-md/releases) · [Conformance](https://github.com/NMA-vc/guardrails-md/actions/workflows/conformance.yml)
 
+[Watch the 30-second test recording](https://github.com/NMA-vc/guardrails-md/releases/download/v1.0.0/guardrails-demo.mp4) · Real CLI clients, scripted local model and synthetic files.
+
 ## Try two agents
 
 Install once on macOS Apple Silicon or Linux x86-64. [Review the installer](install.sh) first. It checks a pinned SHA-256 digest and leaves existing commands intact. Binaries are unsigned. The checksums verify integrity against the installer, not publisher identity.
