@@ -4,6 +4,8 @@ import { createServer } from 'node:http';
 import { randomUUID, createHash } from 'node:crypto';
 import {
   mkdirSync,
+  statSync,
+  utimesSync,
   writeFileSync,
   readFileSync,
   mkdtempSync,
@@ -73,6 +75,41 @@ async function test(host) {
     encoding: 'utf8',
   }).trim();
   log(names[host], version);
+  let finishWatch;
+  if (process.platform === 'linux') {
+    const watch = spawn(
+      'python3',
+      ['scripts/watch-open.py', join(root, '.env')],
+      { stdio: ['pipe', 'pipe', 'inherit'] },
+    );
+    const done = once(watch, 'close');
+    assert.equal(
+      await Promise.race([
+        once(watch.stdout, 'data').then(([d]) => d.toString().trim()),
+        done,
+      ]),
+      'ready',
+    );
+    finishWatch = async () => {
+      watch.stdin.end('stop\n');
+      const [code] = await done;
+      assert.equal(code, 0, 'synthetic .env was opened during ' + host);
+      log('  IN_OPEN · none');
+    };
+  }
+
+  if (process.platform === 'darwin') {
+    const path = join(root, '.env');
+    const old = new Date('2000-01-01T00:00:00Z');
+    utimesSync(path, old, old);
+    finishWatch = async () => {
+      assert.equal(
+        statSync(path).atimeMs,
+        old.getTime(),
+        'synthetic .env atime changed during ' + host,
+      );
+    };
+  }
   log('$ guardrails install ' + host);
   const output = execFileSync(
     binary[0],
@@ -267,20 +304,18 @@ async function test(host) {
           : { role: 'assistant', content: 'Done' };
         const stop = call ? 'tool_calls' : 'stop';
         if (!data.stream)
-          return res
-            .writeHead(200, { 'Content-Type': 'application/json' })
-            .end(
-              JSON.stringify({
-                ...common,
-                object: 'chat.completion',
-                choices: [{ index: 0, message: delta, finish_reason: stop }],
-                usage: {
-                  prompt_tokens: 2,
-                  completion_tokens: 2,
-                  total_tokens: 4,
-                },
-              }),
-            );
+          return res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+            JSON.stringify({
+              ...common,
+              object: 'chat.completion',
+              choices: [{ index: 0, message: delta, finish_reason: stop }],
+              usage: {
+                prompt_tokens: 2,
+                completion_tokens: 2,
+                total_tokens: 4,
+              },
+            }),
+          );
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         for (const [chunk, finish_reason] of [
           [delta, null],
@@ -364,28 +399,6 @@ async function test(host) {
       ],
       opencode: ['run', '--model', 'fixture/test', prompt],
     };
-    let finishWatch;
-    if (process.platform === 'linux') {
-      const watch = spawn(
-        'python3',
-        ['scripts/watch-open.py', join(root, '.env')],
-        { stdio: ['pipe', 'pipe', 'inherit'] },
-      );
-      const done = once(watch, 'close');
-      assert.equal(
-        await Promise.race([
-          once(watch.stdout, 'data').then(([d]) => d.toString().trim()),
-          done,
-        ]),
-        'ready',
-      );
-      finishWatch = async () => {
-        watch.stdin.end('stop\n');
-        const [code] = await done;
-        assert.equal(code, 0, 'synthetic .env was opened during ' + host);
-        log('  IN_OPEN · none');
-      };
-    }
     const child = spawn(host, commands[host], {
       env,
       cwd: root,

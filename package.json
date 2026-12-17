@@ -1,6 +1,6 @@
 {
   "name": "guardrails-md",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -17,7 +17,7 @@
   "scripts": {
     "build": "tsc",
     "test": "npm run build && node --test tests/*.test.mjs",
-    "native": "bun build --compile src/cli.ts --outfile dist/guardrails"
+    "native": "bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig src/cli.ts --outfile dist/guardrails"
   },
   "dependencies": {
     "ajv": "8.20.0",

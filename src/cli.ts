@@ -121,7 +121,7 @@ try {
   } else if (cmd === '--help' || cmd === '-h') console.log(help);
   else if (cmd === '--version')
     console.log(
-      'guardrails 1.0.0 · policy 0.1 · specification set through 0.14',
+      'guardrails 1.0.1 · policy 0.1 · specification set through 0.14',
     );
   else throw Error(help);
 } catch (e) {

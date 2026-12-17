@@ -17,3 +17,7 @@ Run `npm test` for the [hook and bypass fixtures](../tests/adapters.test.mjs). T
 Other limits include tool aliases, filesystem case folding, races between check and open, an already populated context, automatic indexing, plugins, indirect network traffic, shell subprocesses and actions that never trigger a registered hook. A missing, disabled, timed-out or untrusted hook can leave native behavior in effect. The policy digest detects changes only while the generated hook remains intact.
 
 Use throwaway workspaces, keep credentials outside the checkout, remove ambient access, and enforce meaningful boundaries with OS isolation, separate identities, restricted egress and server-side authorization. Re-test after client upgrades.
+
+## Withdrawn executable
+
+The original 1.0.0 native package denied the requested tool call but its runtime automatically opened .env at startup. The independent Linux file-open check caught this even though the model never received the synthetic value. The binaries were withdrawn. Use 1.0.1 or later. This build disables runtime loading of dotenv and bunfig. The Linux probe covers installation and the whole client session. macOS additionally checks the fixture access timestamp, which depends on filesystem settings.

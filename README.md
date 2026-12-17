@@ -4,14 +4,14 @@ One file for agent permissions. Claude Code, pi and OpenCode can refuse the same
 
 [Compatibility](docs/compatibility.md) · [Threat model and bypass tests](docs/threat-model.md) · [Inventory](docs/inventory.md) · [Releases](https://github.com/NMA-vc/guardrails-md/releases) · [Conformance](https://github.com/NMA-vc/guardrails-md/actions/workflows/conformance.yml)
 
-[Watch the 30-second test recording](https://github.com/NMA-vc/guardrails-md/releases/download/v1.0.0/guardrails-demo.mp4) · Real CLI clients, scripted local model and synthetic files.
+[Watch the 30-second test recording](https://github.com/NMA-vc/guardrails-md/releases/download/v1.0.1/guardrails-demo.mp4) · Real CLI clients, scripted local model and synthetic files.
 
 ## Try two agents
 
 Install once on macOS Apple Silicon or Linux x86-64. [Review the installer](install.sh) first. It checks a pinned SHA-256 digest and leaves existing commands intact. Binaries are unsigned. The checksums verify integrity against the installer, not publisher identity.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/NMA-vc/guardrails-md/v1.0.0/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/NMA-vc/guardrails-md/v1.0.1/install.sh | sh
 export PATH="$HOME/.local/bin:$PATH"
 mkdir guardrails-demo && cd guardrails-demo
 git init -q
@@ -56,7 +56,7 @@ Copy one file to `GUARDRAILS.md`. [Solo developer](examples/solo-developer.md) �
 
 ## Build and test
 
-Use Node 22.18+ and npm. Run `npm ci --ignore-scripts && npm test`. Use `node dist/cli.js` in place of `guardrails` or run `npm run native` with Bun 1.4.5. For Linux x64 use `bun build --compile --target=bun-linux-x64-baseline src/cli.ts --outfile dist/guardrails`. Review [third-party notices](THIRD-PARTY.md).
+Use Node 22.18+ and npm. Run `npm ci --ignore-scripts && npm test`. Use `node dist/cli.js` in place of `guardrails` or run `npm run native` with Bun 1.4.5. For Linux x64 use `bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=bun-linux-x64-baseline src/cli.ts --outfile dist/guardrails`. Review [third-party notices](THIRD-PARTY.md).
 
 With the clients installed, run `node scripts/harness.mjs claude pi` or omit names for all four. Set `GUARDRAILS_BIN=dist/guardrails` to test the compiled executable. The harness uses temporary homes, synthetic files and a scripted local model. The Codex fixture trusts only its throwaway configuration. Never disable trust checks on a real project.
 

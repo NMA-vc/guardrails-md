@@ -1,6 +1,7 @@
 name: Conformance
 on:
   push:
+    branches: [main]
   pull_request:
   release:
     types: [published]
@@ -51,6 +52,11 @@ jobs:
             export GUARDRAILS_BIN="$RUNNER_TEMP/bin/guardrails"
             "$GUARDRAILS_BIN" lint
             "$GUARDRAILS_BIN" explain filesystem.read .env || test "$?" = 3
+          else
+            npm install --ignore-scripts --prefix "$RUNNER_TEMP/compiler" @oven/bun-linux-x64-baseline@1.4.5
+            export PATH="$RUNNER_TEMP/compiler/node_modules/@oven/bun-linux-x64-baseline/bin:$PATH"
+            npm run native
+            export GUARDRAILS_BIN=dist/guardrails
           fi
           node scripts/harness.mjs "$HOST"
   gateway:
