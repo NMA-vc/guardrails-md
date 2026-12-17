@@ -17,7 +17,7 @@ const help = `guardrails init [--import-claude]
 guardrails lint [FILE]
 guardrails check|explain ACTION RESOURCE [ATTRIBUTES_JSON] [--policy FILE]
 guardrails install claude|codex|pi|opencode
-guardrails verify codex
+guardrails verify codex    # project, hook approvals and default CLI sandbox
 Exit 0 = success or allow, 2 = ask, 3 = deny, 1 = invalid`;
 function describe(p: Policy, a: Action) {
   const d = evaluate([p], a);
@@ -64,7 +64,7 @@ function codexStart() {
     );
   } catch {
     const message =
-      'GUARDRAILS.md: cannot verify the default Codex CLI sandbox. Check the trusted project, active profile, pinned files and CLI availability before using real data.';
+      'GUARDRAILS.md: cannot verify the default Codex CLI sandbox. Run guardrails verify codex from a terminal in the project before using real data.';
     console.log(
       JSON.stringify({
         systemMessage: message,
@@ -138,7 +138,7 @@ try {
   if (cmd === 'hook') hook();
   else if (cmd === 'codex-start') codexStart();
   else if (cmd === 'verify' && args.length === 1 && args[0] === 'codex')
-    install('codex', true);
+    await install('codex', true);
   else if (cmd === 'install' && args.length === 1) install(client(args[0]));
   else if (
     cmd === 'init' &&

@@ -140,7 +140,7 @@ export function probeSandbox(root: string, patterns: string[]) {
       throw Error(
         'Codex default sandbox verification failed. Check project trust, installed CLI, sandbox support and conflicting settings.',
       );
-    return 'Default Codex CLI sandbox verified: README readable, synthetic .env denied. Explicit sandbox overrides, existing sessions and other clients are outside this check.';
+    return 'Default Codex CLI sandbox verified: README readable, synthetic .env denied. Hook approvals and the current chat are separate checks.';
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

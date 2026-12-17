@@ -2,7 +2,7 @@
 import { createInterface } from 'node:readline';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
   mkdtempSync,
@@ -268,20 +268,38 @@ async function run() {
     symlinkSync('.env', file('alias'));
     writeFileSync(file('read.sh'), 'cat .env\n');
     writeFileSync(file('GUARDRAILS.md'), fixture);
+    const invoke = (cmd) =>
+      spawnSync(cli[0], [...cli.slice(1), cmd, 'codex'], {
+        cwd,
+        env,
+        encoding: 'utf8',
+        timeout: 45000,
+      });
+    const install = invoke('install');
+    assert.equal(install.status, 0, install.stderr);
+    const inactive = invoke('verify');
+    assert.equal(inactive.status, 1, inactive.stderr);
+    assert.match(inactive.stderr, /Project configuration is inactive/);
+    assert.doesNotMatch(inactive.stdout, /sandbox verified/);
+    console.log('Untrusted project correctly reported inactive');
     writeFileSync(
       join(config, 'config.toml'),
       'approval_policy="never"\n[projects.' +
         JSON.stringify(cwd) +
         ']\ntrust_level="trusted"\n',
     );
-    for (const cmd of ['install', 'verify']) {
-      const result = execFileSync(cli[0], [...cli.slice(1), cmd, 'codex'], {
-        cwd,
-        env,
-        encoding: 'utf8',
-      });
-      if (cmd === 'verify') console.log(result.trim());
-    }
+    // This isolated project is trusted, but neither hook has been approved.
+    // The sandbox must work independently and must not yield an overall pass.
+    const verify = invoke('verify');
+    assert.equal(verify.status, 1, verify.stderr);
+    assert.match(verify.stdout, /Default Codex CLI sandbox verified/);
+    for (const name of ['SessionStart', 'PreToolUse'])
+      assert(
+        verify.stdout.includes(name + ' · enabled but approval required'),
+        verify.stdout,
+      );
+    assert.match(verify.stderr, /Setup incomplete/);
+    console.log(verify.stdout.trim());
     const generated = readFileSync(file('.codex/config.toml'), 'utf8');
     for (const p of rule.resources)
       assert(generated.includes(JSON.stringify(p) + ' = "deny"'));
