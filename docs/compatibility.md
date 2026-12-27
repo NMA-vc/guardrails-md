@@ -2,6 +2,8 @@
 
 CLI 1.1.0 uses one GUARDRAILS.md policy across four coding agents. Codex adds native filesystem restrictions to its tool hooks. These tests cover local commands and synthetic files on macOS arm64 and Linux x86-64.
 
+To reproduce the checks, start with the [installation guide](https://guardrails.md/guide/). Compare the [tested capabilities](https://guardrails.md/compatibility/) with the [threat model](https://guardrails.md/threat-model/) before choosing an adapter.
+
 | Client | File read | File write | Shell | Network |
 | --- | --- | --- | --- | --- |
 | Claude Code 2.1.340 | README passed, .env denied | .env denied | Denied by baseline | Untested |
