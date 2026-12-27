@@ -6,6 +6,8 @@ One file for agent permissions. Claude Code, Codex, pi and OpenCode can block th
 
 [Watch the 30-second test recording](https://github.com/NMA-vc/guardrails-md/releases/download/v1.1.0/guardrails-demo.mp4) · Real CLI clients, scripted local model and synthetic files.
 
+Follow the [quickstart](https://guardrails.md/guide/) to test a policy in a disposable project. The [documentation](https://guardrails.md/docs/) covers the [CLI](https://guardrails.md/docs/install.html), [editor hooks](https://guardrails.md/docs/hooks.html) and [protocol drafts](https://guardrails.md/docs/spec.html).
+
 ## Try two agents
 
 Install once on macOS Apple Silicon or Linux x86-64. [Review the installer](install.sh) first. It checks a pinned SHA-256 digest and backs up a recognized 1.0.1 binary before upgrading. Other commands are preserved. Binaries are unsigned. The checksums verify integrity against the installer, not publisher identity.
