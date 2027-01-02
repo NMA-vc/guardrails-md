@@ -24,6 +24,20 @@ In each profiled run the client returned the random README marker. The OS blocke
 
 **Linux limitation.** A process could create and read a new .env during the same command. Linux expands deny globs before each sandbox starts. On macOS that probe was blocked. Keep shell denied when this distinction matters.
 
+## Everyday coding policy
+
+The [everyday coding policy](../examples/everyday-coding.md) permits shell commands in Claude Code and Codex. We ran it through [real clients](../scripts/coding.mjs) with a scripted local model on macOS, using a source build after 1.1.0.
+
+| Check | Claude Code 2.1.354 | Codex CLI 0.172.0 |
+| --- | --- | --- |
+| Run tests, edit source | Passed | Passed, edited with a patch |
+| Commit | Passed | Blocked, `.git` is read-only |
+| Read existing secrets, seven shell routes | Blocked | Blocked |
+| Append to or edit .env | Blocked | Blocked |
+| Write outside the project | Blocked | Blocked |
+
+The host's own approval prompts were granted in advance. Codex hook trust was bypassed for the disposable project only. Real projects need the trust steps in the README.
+
 ## Codex desktop
 
 We ran isolated app-server turns through both binaries used by the Mac desktop installation (app 26.1212.42035, bundled 0.178.0-alpha.5 and daemon 0.178.0). Both reported `guardrails` as the active profile and passed the ten denials. These were isolated backend tests. The CLI startup check was observed in the terminal fixture only.

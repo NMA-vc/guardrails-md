@@ -7,6 +7,7 @@ import { client, install } from './install.js';
 import {
   checkConfig,
   checkPaths,
+  claudeProfile,
   codexProfile,
   probeSandbox,
 } from './codex.js';
@@ -101,6 +102,18 @@ function hook() {
       } catch {
         reason =
           'GUARDRAILS.md: deny · Codex profile or protected path changed';
+        throw Error();
+      }
+    }
+    if (
+      host === 'claude' &&
+      a.action === 'shell.execute' &&
+      d.decision !== 'deny'
+    ) {
+      try {
+        checkPaths(root, claudeProfile(p).patterns, 6000);
+      } catch {
+        reason = 'GUARDRAILS.md: deny · protected path has an alias';
         throw Error();
       }
     }

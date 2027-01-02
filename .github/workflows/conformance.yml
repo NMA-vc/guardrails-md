@@ -62,6 +62,12 @@ jobs:
           if [ "$HOST" = codex ]; then
             node scripts/codex-profile.mjs
           fi
+          if [ "$HOST" = claude ] || [ "$HOST" = codex ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends bubblewrap socat
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+            node scripts/coding.mjs "$HOST"
+          fi
   gateway:
     runs-on: ubuntu-latest
     container: node:24-trixie

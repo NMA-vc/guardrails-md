@@ -88,13 +88,27 @@ Upgrading from 1.0.1? Close Codex, upgrade the CLI at the same path and rerun `g
 
 ## Choose a starter
 
-Copy one file to `GUARDRAILS.md`. [Solo developer](examples/solo-developer.md) · [Team repository](examples/team-repo.md) · [Unattended CI](examples/unattended-ci.md) · [Read-only review](examples/read-only-review.md) · [Production operations](examples/production-operations.md).
+**[Everyday coding](examples/everyday-coding.md)** lets Claude Code or Codex edit the project and run its tests while secret files stay blocked. It needs a [source build](#build-and-test) until the next release. **Do not use it with Claude Code and CLI 1.1.0.** That version allows the shell commands without blocking secrets.
+
+| | Claude Code | Codex |
+| --- | --- | --- |
+| Run tests and edit source | Yes, with Claude's usual prompts | Yes |
+| Read or change `.env` from a shell command | Blocked by the sandbox | Blocked by the sandbox |
+| `git commit` | Yes | You commit. Codex keeps `.git` read-only |
+| Network | Asks for each new host | Blocked by default |
+| MCP tools and subagents | Asks in default mode, otherwise blocked | Blocked |
+
+Sandboxed tests cannot open a local port by default. In Claude Code on macOS, set `sandbox.network.allowLocalBinding` to `true` in your own settings if your tests need one. That also lets commands reach other services on localhost. On Linux, Claude Code needs `bubblewrap` and `socat` and refuses to start without them. Shell access has real limits, so read [what this policy allows](docs/threat-model.md#what-the-everyday-coding-policy-allows). Avoid it with pi and OpenCode, which have no sandbox here.
+
+The stricter starters deny all shell commands. Copy one file to `GUARDRAILS.md`. [Solo developer](examples/solo-developer.md) · [Team repository](examples/team-repo.md) · [Unattended CI](examples/unattended-ci.md) · [Read-only review](examples/read-only-review.md) · [Production operations](examples/production-operations.md).
 
 ## Build and test
 
 Use Node 22.18+ and npm. Run `npm ci --ignore-scripts && npm test`. Use `node dist/cli.js` in place of `guardrails` or run `npm run native` with Bun 1.4.5. For Linux x64 use `bun build --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=bun-linux-x64-baseline src/cli.ts --outfile dist/guardrails`. Review [third-party notices](THIRD-PARTY.md).
 
 With the clients installed, run `node scripts/harness.mjs claude pi` or omit names for all four. Set `GUARDRAILS_BIN=dist/guardrails` to test the compiled executable. The harness uses temporary homes, synthetic files and a scripted local model. The Codex fixture trusts only its throwaway configuration. Never disable trust checks on a real project.
+
+Run `node scripts/coding.mjs` to test the everyday coding policy in Claude Code and Codex.
 
 Run `node scripts/codex-profile.mjs` to separately test allowed shell execution with protected files. Set `CODEX_BINARY` to an installed desktop backend executable and pass `--app-server` to exercise local app-server turns. The tests use random synthetic files and a disposable trusted project.
 

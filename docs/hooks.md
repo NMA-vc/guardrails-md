@@ -32,12 +32,18 @@ Project settings are convenient for testing. If the agent can change them, they 
 | Both | mcp__server__tool | mcp.call • fully qualified tool name |
 | Claude | Read | filesystem.read • relative file path |
 | Claude | Write, Edit | filesystem.write • relative file path |
+| Claude | NotebookEdit | filesystem.write • relative file path |
+| Claude | Grep on one file | filesystem.read • relative file path |
+| Claude | Grep or Glob on a directory, Monitor | shell.execute • tool name |
+| Claude | TodoWrite, TaskCreate, TaskGet, TaskList, TaskUpdate, EnterPlanMode, ExitPlanMode, ToolSearch | plan.update • tool name |
 | Claude | Agent, Task | agent.spawn • tool name |
 | Codex | apply_patch | filesystem.patch • apply_patch |
 | Codex | update_plan | plan.update • update_plan |
 | Codex | spawn_agent | agent.spawn • spawn_agent |
 
 Both hosts supply the working directory. It must resolve to the pinned root. File tools require absolute paths under that root. Traversal and existing symlink components are rejected. Use a case-sensitive POSIX filesystem. Hard links, mounts, concurrent path replacement and aliases need independent controls. All mappings currently supply empty `attributes`. For example, a rule requiring an amount needs a payment adapter to supply it. Command arguments, patches and MCP payloads stay opaque. Granting one of these capabilities grants its entire effect surface, including effects disallowed through narrower tools. Other delivered tools are denied.
+
+A directory search can return any file below it, so it needs the same permission as a shell command. Paths outside the project are refused. ToolSearch only loads tool definitions. Each loaded tool still passes through the hook.
 
 | Engine result | Claude Code | Codex |
 | --- | --- | --- |

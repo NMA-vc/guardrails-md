@@ -10,7 +10,12 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import { checkPaths, codexProfile } from './codex.js';
+import {
+  checkPaths,
+  claudeProfile,
+  codexProfile,
+  shellBypassesReads,
+} from './codex.js';
 import { onboarding, verifyCodex } from './codex-status.js';
 import { digest, readPolicy } from './normalize.js';
 
@@ -81,13 +86,14 @@ export function install(host: Client, verify = false) {
   const profile = host === 'codex' ? codexProfile(parsed, pin) : null;
   if (parsed.guardrails !== '0.1')
     throw Error('Coding hooks require the 0.1 profile');
+  const claude = host === 'claude' ? claudeProfile(parsed) : null;
   const executable = [realpathSync(process.execPath)];
   if (!import.meta.url.includes('/$bunfs/'))
     executable.push(realpathSync(process.argv[1]));
   const argv = [...executable, 'hook', host, root, pin];
   if (argv.some((arg) => /[\x00-\x1f]/.test(arg)))
     throw Error('Invalid runtime path');
-  if (profile) checkPaths(root, profile.patterns);
+  checkPaths(root, (profile ?? claude)?.patterns ?? []);
   let dir = root;
   for (const part of dirname(locations[host]).split('/')) {
     dir = join(dir, part);
@@ -120,6 +126,7 @@ export function install(host: Client, verify = false) {
     content =
       JSON.stringify(
         {
+          ...claude?.settings,
           hooks: {
             PreToolUse: [{ hooks: [hook] }],
             ...(profile?.patterns.includes('**/.env')
@@ -220,6 +227,16 @@ export function install(host: Client, verify = false) {
   console.log(
     'Review and trust the local hook, then restart in this directory.',
   );
+  if (claude?.patterns.length)
+    console.log(
+      'Shell commands run in the Claude Code sandbox, which blocks the files this policy denies. Linux needs bubblewrap and socat.',
+    );
+  if ((host === 'pi' || host === 'opencode') && shellBypassesReads(parsed))
+    console.log(
+      'Warning: this policy permits shell commands and ' +
+        host +
+        ' has no sandbox here. Shell commands can read the files this policy denies.',
+    );
   if (host === 'opencode')
     console.log(
       'No guaranteed native approval from this hook. Unresolved asks block.',
