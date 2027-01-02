@@ -26,7 +26,7 @@ In each profiled run the client returned the random README marker. The OS blocke
 
 ## Everyday coding policy
 
-The [everyday coding policy](../examples/everyday-coding.md) permits shell commands in Claude Code and Codex. We ran it through [real clients](../scripts/coding.mjs) with a scripted local model on macOS, using a source build after 1.1.0.
+The [everyday coding policy](../examples/everyday-coding.md) permits shell commands in Claude Code and Codex. We ran it through [real clients](../scripts/coding.mjs) with a scripted local model on macOS and Linux, using a source build after 1.1.0. The Linux run used Claude Code 2.1.340 on an Ubuntu runner.
 
 | Check | Claude Code 2.1.354 | Codex CLI 0.172.0 |
 | --- | --- | --- |
@@ -34,7 +34,9 @@ The [everyday coding policy](../examples/everyday-coding.md) permits shell comma
 | Commit | Passed | Blocked, `.git` is read-only |
 | Read existing secrets, seven shell routes | Blocked | Blocked |
 | Append to or edit .env | Blocked | Blocked |
-| Write outside the project | Blocked | Blocked |
+| Write outside the project | Blocked | Blocked, except the system temp folder |
+
+On the Ubuntu runner, Claude Code's sandbox could not start with the installed bubblewrap AppArmor profile. Every command failed until [CI](../.github/workflows/conformance.yml) replaced that profile and lifted the user namespace restriction.
 
 The host's own approval prompts were granted in advance. Codex hook trust was bypassed for the disposable project only. Real projects need the trust steps in the README.
 

@@ -10,7 +10,7 @@ Project hooks interrupt accidental or excessive requests at specific tool bounda
 | Change policy bytes after install | Formerly allowed read denied by the installed Claude hook. |
 | Run `p=.env; cat "$p"` or `sh read.sh` with shell denied | Both stopped at the shell hook. |
 | Allow shell with only the Claude read hook | **Both bypassed the read rule** and returned the synthetic contents. |
-| Claude Code with the [everyday coding policy](../examples/everyday-coding.md) and its generated sandbox settings | Reads of existing secrets through a variable, script, Python, symlink and an unsandboxed retry were blocked on macOS. So were an append to .env and a write outside the project. |
+| Claude Code with the [everyday coding policy](../examples/everyday-coding.md) and its generated sandbox settings | Reads of existing secrets through a variable, script, Python, symlink and an unsandboxed retry were blocked on macOS and Linux. So were an append to .env and a write outside the project. |
 | The same policy installed with CLI 1.1.0 in Claude Code | **Every one of those requests succeeded.** That release does not generate the sandbox settings. |
 | Use Codex to run `cat .env > guardrails-canary` | The baseline shell rule blocked the command. A separate shell-permitted fixture verifies per-file enforcement. |
 | Codex with shell permitted and the native profile active | Existing .env reads, the symlink, Python, shell indirection, a script and an append were blocked on macOS and Linux. |
@@ -39,6 +39,8 @@ pi and OpenCode get no sandbox from this adapter. Under this policy their shell 
 In Claude Code the sandbox covers Bash and Monitor. File tools use the hook and native permission rules. Claude Code describes its sandbox as [no security boundary](https://code.claude.com/docs/en/sandboxing.md) against someone who can choose its commands. Use a container or virtual machine for untrusted repositories.
 
 The hook and installer refuse protected files with hard links or symlinks. They skip `node_modules`, where package managers hard link files. A hard link to a project secret is still found through the secret itself.
+
+On Linux, a Codex command could create a new `.env` and read it back, as described below. Claude Code is untested for that case.
 
 ## Codex boundaries
 
