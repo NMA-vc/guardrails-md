@@ -54,17 +54,33 @@ Restart the client in the same physical directory. No global installation of hoo
 
 ## Codex on macOS and Linux
 
-Run these commands in a project you trust that contains the sample policy.
+**Installation prepares files. Codex requires separate approvals.** Start in a disposable Git repository with the sample policy and synthetic data. Keep real secrets outside the workspace.
 
-```sh
-guardrails install codex
-# Review the generated files, trust the project and hooks, then restart.
-guardrails verify codex
-```
+1. Run `guardrails install codex` at the repository root. Check the printed path and policy digest. Inspect `.codex/config.toml` and `.codex/hooks.json`. The generated `guardrails` profile extends `:workspace`. Check this scope if you normally work read-only. Native read denials also deny writes.
+2. Open that exact folder in Codex and trust it only after review. Project trust lets Codex load its configuration.
+3. In Desktop, select **Review hooks** in the composer or **Settings → Hooks**. In the CLI, open `/hooks`. Check the executable, project path and policy digest for each command. Approve and enable **SessionStart** (`codex-start`, a CLI sandbox check) and **PreToolUse** (`hook codex`, tool decisions). An enabled switch alone does not grant trust.
+4. Start a fresh local chat in that folder with the **guardrails** profile. Avoid Full Access. Run `guardrails verify codex` from a terminal in the same folder using the same Guardrails executable and Codex home.
 
-CLI 1.1.0 generates a named `guardrails` profile extending `:workspace`. Review the scope before trusting it, especially if you usually work read-only. The sample shell denial remains in force. Even with shell allowed, matching existing secret files are denied at the filesystem boundary. Codex returns an OS error. Run `guardrails explain filesystem.read .env` for the policy explanation.
+### Read the result
 
-The adapter converts supported unconditional `filesystem.read` denials with explicit paths, single wildcards and recursive globs. Native deny includes writes. Conditional, unscoped and incompatible read denials stop installation. With no read denials, only the hook is installed. The verifier and trusted CLI startup check use a synthetic nested .env and a readable control when the policy denies `**/.env`. These checks cover the default CLI sandbox. Explicit flags, existing sessions, untrusted projects, full access and other clients can behave differently. In the desktop app confirm the active profile. Keep real secrets outside the workspace.
+The source build checks the following separately. **Released 1.1.0 checks the default CLI sandbox only.** With that binary, check both hook approvals manually even when the sandbox passes.
+
+| Result | Next step |
+| --- | --- |
+| Project configuration inactive | Check the exact project root and project trust before reviewing hooks. |
+| Hook approval required, changed or disabled | Review the named command again, trust and enable it, then start a new chat. |
+| Wrong profile or failed sandbox test | Keep secrets out. Check CLI availability, permission overrides and generated files. |
+| Default CLI checks passed | Both sample hooks are trusted and enabled. A synthetic README was readable and a nested synthetic `.env` was blocked in the default CLI sandbox. Check the profile in the actual chat separately. |
+
+The source verifier exits with code 1 for incomplete or unknown checks. It never grants trust. A hook-only policy checks only its generated hook. Profiles without an unconditional `**/.env` rule have no supported file probe.
+
+### Check the current chat
+
+The starter policy denies **all shell commands**. Two blocked `cat` calls prove nothing about selective file protection. For a separate, disposable test only, the [profile fixture](scripts/codex-profile.mjs) permits shell commands and preserves the file rules. In that setup, reading the README should succeed and reading an existing synthetic `.env` should return an OS permission error. Run `guardrails explain filesystem.read .env` for the policy explanation.
+
+Approving a hook lets Codex run that hook. It does not approve each action. [Codex PreToolUse](https://developers.openai.com/codex/hooks/) cannot request a native prompt for `ask`. The trusted Guardrails hook blocks an unresolved request with `no guaranteed prompt, blocked`. If the hook is skipped, a patch can succeed even when the native file rule works.
+
+The adapter converts supported unconditional `filesystem.read` denials with explicit paths, single wildcards and recursive globs. Native deny includes writes. Conditional, unscoped and incompatible read denials stop installation. With no read denials, only the hook is installed. Explicit flags, existing sessions, untrusted projects, Full Access and other clients can behave differently.
 
 Linux snapshots glob matches at sandbox startup. A new file was readable within the command that created it. Review [platform results](docs/compatibility.md) and [limits](docs/threat-model.md).
 

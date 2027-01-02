@@ -10,7 +10,8 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import { checkPaths, codexProfile, probeSandbox } from './codex.js';
+import { checkPaths, codexProfile } from './codex.js';
+import { onboarding, verifyCodex } from './codex-status.js';
 import { digest, readPolicy } from './normalize.js';
 
 const locations = {
@@ -92,7 +93,9 @@ export function install(host: Client, verify = false) {
     dir = join(dir, part);
     const stat = lstatSync(dir, { throwIfNoEntry: false });
     if (!stat && !verify) mkdirSync(dir, { mode: 0o700 });
-    else if (!stat?.isDirectory()) throw Error('Unsafe adapter directory');
+    else if (!stat)
+      throw Error('Missing adapter. Run guardrails install codex first.');
+    else if (!stat.isDirectory()) throw Error('Unsafe adapter directory');
   }
   const path = join(root, locations[host]);
   let content: string;
@@ -174,7 +177,10 @@ export function install(host: Client, verify = false) {
       readFileSync(target, 'utf8') !== body
     )
       throw Error(
-        'Existing ' +
+        (verify
+          ? 'Setup unverified. Expected files differ from this policy or CLI path. '
+          : '') +
+          'Existing ' +
           relative(root, target) +
           ' left intact. Review and back up conflicting files before installing.',
       );
@@ -182,8 +188,7 @@ export function install(host: Client, verify = false) {
   if (verify) {
     if (missing.length || !profile)
       throw Error('Missing adapter. Run guardrails install codex first.');
-    console.log(probeSandbox(root, profile.patterns));
-    return;
+    return verifyCodex(root, profile.patterns, content);
   }
   // Check all conflicts before writing either file. Install the native restrictions first.
   for (const [target, body] of missing.reverse())
@@ -205,25 +210,16 @@ export function install(host: Client, verify = false) {
     );
   }
   console.log(
-    'Installed ' +
-      host +
+    (profile ? 'Codex files prepared' : 'Installed ' + host) +
       ' · ' +
       relative(root, path) +
       ' · policy ' +
       pin.slice(0, 12),
   );
+  if (profile) return onboarding(root, profile.patterns);
   console.log(
     'Review and trust the local hook, then restart in this directory.',
   );
-  if (host === 'codex')
-    console.log(
-      profile?.config
-        ? 'Generated .codex/config.toml using :workspace. Native read denials also deny writes. Avoid sandbox overrides. ' +
-            (profile.patterns.includes('**/.env')
-              ? 'Run guardrails verify codex after trusting this project.'
-              : 'No **/.env probe for this policy.')
-        : 'Hook only: no explicit filesystem.read denial.',
-    );
   if (host === 'opencode')
     console.log(
       'No guaranteed native approval from this hook. Unresolved asks block.',

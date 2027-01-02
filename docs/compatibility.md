@@ -10,6 +10,7 @@ To reproduce the checks, start with the [installation guide](https://guardrails.
 | Codex CLI 0.172.0 · macOS | README passed, existing .env denied | .env append denied | Baseline denied, profiled shell tested | Untested |
 | Codex CLI 0.172.0 · Linux | README passed, existing .env denied | .env append denied | Baseline denied, profiled shell tested | Untested |
 | Codex desktop backends · macOS | README passed, existing .env denied | .env append denied | Profiled shell tested | Untested |
+| Codex Desktop local chat · macOS · app-server 0.178.0 | README passed, existing .env denied | Synthetic patch succeeded with both hooks untrusted | Two local reads tested | Untested |
 | pi 1.10.0 | README passed, .env denied | .env denied | Denied by baseline | Untested |
 | OpenCode 1.19.6 | README passed, .env denied | .env denied | Denied by baseline | Untested |
 
@@ -25,12 +26,14 @@ In each profiled run the client returned the random README marker. The OS blocke
 
 ## Codex desktop
 
-We ran isolated app-server turns through both binaries used by the Mac desktop installation (app 26.1212.42035, bundled 0.178.0-alpha.5 and daemon 0.178.0). Both reported `guardrails` as the active profile and passed the ten denials. The GUI, live account, cloud tasks, desktop hook approval and other permission selections were outside these tests. The CLI startup check was observed in the terminal fixture only.
+We ran isolated app-server turns through both binaries used by the Mac desktop installation (app 26.1212.42035, bundled 0.178.0-alpha.5 and daemon 0.178.0). Both reported `guardrails` as the active profile and passed the ten denials. These were isolated backend tests. The CLI startup check was observed in the terminal fixture only.
+
+A separate local desktop chat used CLI 1.1.0 with the shell-permitted fixture. The running service selected `guardrails`. The README marker matched and `cat .env` returned `Operation not permitted` (exit 1). Both hooks were enabled but untrusted. A patch subject to the default `ask` created the test file with no prompt. The native file rule worked independently of the hooks. The graphical approval clicks and enforcement after hook trust remain unverified. See [onboarding checks](../README.md#codex-on-macos-and-linux).
 
 ## Approval behavior
 
 - [Claude Code](https://code.claude.com/docs/en/hooks) receives a native ask in default mode. Other modes get a denial.
-- [Codex](https://developers.openai.com/codex/hooks/) blocks unresolved asks. Its filesystem profile enforces unconditional read denials. Native deny also blocks writes.
+- The trusted [Codex](https://developers.openai.com/codex/hooks/) adapter blocks unresolved asks. Its filesystem profile enforces unconditional read denials. Native deny also blocks writes.
 - pi uses `ctx.ui.confirm` when a UI is available. Refusal, missing UI and confirmation errors block.
 - [OpenCode](https://opencode.ai/docs/plugins/) blocks unresolved asks at the pre-execution hook.
 
