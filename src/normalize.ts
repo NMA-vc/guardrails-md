@@ -1,5 +1,5 @@
 import { randomUUID, createHash } from 'node:crypto';
-import { lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
 
 import { isAbsolute, relative, resolve } from 'node:path';
 import { parsePolicy, type Action, type Policy } from './index.js';
@@ -74,6 +74,18 @@ const pluginTools: Record<
   },
 };
 
+// These change only the session's own plan, task list or loaded tool definitions.
+const planTools = [
+  'TodoWrite',
+  'TaskCreate',
+  'TaskGet',
+  'TaskList',
+  'TaskUpdate',
+  'EnterPlanMode',
+  'ExitPlanMode',
+  'ToolSearch',
+];
+
 export function normalize(host: Host, event: unknown, root: string): Action {
   if (!record(event) || !record(event.tool_input)) throw Error('Invalid event');
   const cwd = required(event.cwd);
@@ -139,6 +151,33 @@ export function normalize(host: Host, event: unknown, root: string): Action {
         tool === 'Read' ? 'filesystem.read' : 'filesystem.write',
         fileResource(root, required(input.file_path)),
       );
+    if (tool === 'NotebookEdit')
+      return make(
+        'filesystem.write',
+        fileResource(root, required(input.notebook_path)),
+      );
+    if (tool === 'Grep' || tool === 'Glob') {
+      required(input.pattern);
+      const path = resolve(
+        root,
+        input.path === undefined ? '.' : required(input.path),
+      );
+      if (tool === 'Grep' && statSync(path).isFile())
+        return make('filesystem.read', fileResource(root, path));
+      const real = realpathSync(path);
+      if (
+        (real !== root && !real.startsWith(root + '/')) ||
+        (tool === 'Glob' && /^[/~]|\.\./.test(String(input.pattern)))
+      )
+        throw Error('Outside project');
+      // A tree search can return any file below it. Treat it like a shell command.
+      return make('shell.execute');
+    }
+    if (tool === 'Monitor') {
+      required(input.command);
+      return make('shell.execute');
+    }
+    if (planTools.includes(tool)) return make('plan.update');
     if (tool === 'Agent' || tool === 'Task') return make('agent.spawn');
   } else {
     if (tool === 'apply_patch') {

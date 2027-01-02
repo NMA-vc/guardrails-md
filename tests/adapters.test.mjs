@@ -275,3 +275,72 @@ test('Codex startup warns if the policy or profile drifts', (t) => {
   );
   assert.match(result.systemMessage, /cannot verify/);
 });
+test('everyday coding permits work and hands read denials to the client sandbox', (t) => {
+  const coding = readFileSync('examples/everyday-coding.md', 'utf8');
+  const { hook, run, file, write, read } = sample(t, coding);
+  run('install claude');
+  run('install codex');
+  for (const host of ['pi', 'opencode'])
+    assert.match(run('install ' + host), /Warning: .* no sandbox/);
+  const { permissions, sandbox } = JSON.parse(
+    read('.claude/settings.local.json'),
+  );
+  for (const rule of ['Read(/**/.env)', 'Edit(/**/.env)', 'Read(/*.pem)'])
+    assert(permissions.deny.includes(rule));
+  assert.deepEqual(sandbox, {
+    enabled: true,
+    failIfUnavailable: true,
+    allowUnsandboxedCommands: false,
+  });
+  const claude = (tool, input) =>
+    hook('claude', tool, input)?.permissionDecision;
+  write('src/a.js', '');
+  for (const [tool, input] of [
+    ['Bash', { command: 'npm test' }],
+    ['Monitor', { command: 'npm test' }],
+    ['Grep', { pattern: 'x' }],
+    ['Grep', { pattern: 'x', path: file('src') }],
+    ['Grep', { pattern: 'x', path: file('src/a.js') }],
+    ['Glob', { pattern: '**/*.js' }],
+    ['Edit', { file_path: file('package.json') }],
+    ['NotebookEdit', { notebook_path: file('src/a.ipynb') }],
+    ['TodoWrite', { todos: [] }],
+    ['TaskCreate', { subject: 'x' }],
+  ])
+    assert.equal(claude(tool, input), undefined, tool);
+  for (const [tool, input] of [
+    ['Read', { file_path: file('.env') }],
+    ['Edit', { file_path: file('GUARDRAILS.md') }],
+    ['NotebookEdit', { notebook_path: file('.env') }],
+    ['Grep', { pattern: 'x', path: file('.env') }],
+    ['Grep', { pattern: 'x', path: tmpdir() }],
+    ['Glob', { pattern: '../**' }],
+    ['Glob', { pattern: '/etc/*' }],
+    ['WebFetch', { url: 'https://example.com' }],
+  ])
+    assert.equal(claude(tool, input), 'deny', tool);
+  assert.equal(claude('mcp__x__y', {}), 'ask');
+  assert.equal(hook('codex', 'apply_patch', { command: 'x' }), undefined);
+  assert.equal(hook('codex', 'Bash', { command: 'npm test' }), undefined);
+
+  // Package managers hard link dependencies. Aliases of project secrets are refused.
+  mkdirSync(file('node_modules'));
+  write('store', '');
+  linkSync(file('store'), file('node_modules/test.key'));
+  assert.equal(claude('Bash', { command: 'npm test' }), undefined);
+  linkSync(file('.env'), file('src/copy'));
+  assert.equal(claude('Bash', { command: 'npm test' }), 'deny');
+});
+test('a policy that denies shell keeps the hook-only Claude settings and refuses tree searches', (t) => {
+  const { hook, run, read } = sample(t);
+  run('install claude');
+  assert.deepEqual(Object.keys(JSON.parse(read('.claude/settings.local.json'))), [
+    'hooks',
+  ]);
+  for (const tool of ['Grep', 'Glob'])
+    assert.equal(
+      hook('claude', tool, { pattern: '**' }).permissionDecision,
+      'deny',
+    );
+  assert.equal(hook('claude', 'TodoWrite', { todos: [] }), undefined);
+});

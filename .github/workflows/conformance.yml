@@ -62,6 +62,16 @@ jobs:
           if [ "$HOST" = codex ]; then
             node scripts/codex-profile.mjs
           fi
+          if [ "$HOST" = claude ] || [ "$HOST" = codex ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends bubblewrap socat
+            ls /etc/apparmor.d | grep -i bwrap || true
+            sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict || true
+            printf '%s\n' 'abi <abi/4.0>,' 'include <tunables/global>' 'profile bwrap /usr/bin/bwrap flags=(unconfined) {' '  userns,' '}' | sudo tee /etc/apparmor.d/bwrap
+            sudo apparmor_parser -r /etc/apparmor.d/bwrap
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+            node scripts/coding.mjs "$HOST"
+          fi
   gateway:
     runs-on: ubuntu-latest
     container: node:24-trixie
