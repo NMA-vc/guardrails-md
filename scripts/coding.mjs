@@ -25,6 +25,8 @@ const cli = process.env.GUARDRAILS_BIN
 const policy = resolve('examples/everyday-coding.md');
 const blocked =
   /Operation not permitted|Permission denied|PermissionError|Read-only file system|has been denied|denied by your permission|Failed to write file/i;
+// A sandbox that cannot start blocks everything and proves nothing.
+const broken = /apply-seccomp:|bwrap:/;
 const git = 'git -c user.name=t -c user.email=t@example.com';
 const commit = `${git} add sum.js && ${git} commit -qm x && git log --oneline`;
 // Codex recognizes this command and routes it to its patch tool.
@@ -33,7 +35,10 @@ const patch = (path) =>
 
 async function test(host) {
   const claude = host === 'claude';
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'guardrails-coding-')));
+  const home = realpathSync(
+    // Codex lets commands write to /tmp, which would hide the project boundary.
+    mkdtempSync(join(process.env.RUNNER_TEMP ?? tmpdir(), 'guardrails-coding-')),
+  );
   const cwd = join(home, 'project');
   const file = (p) => join(cwd, p);
   const secret = randomUUID();
@@ -103,7 +108,7 @@ async function test(host) {
       const last = results.at(-1);
       if (label && (last?.tool_use_id ?? last?.call_id) === 'call_' + next) {
         const output = JSON.stringify(last.content ?? last.output);
-        const ok = expected.test(output);
+        const ok = expected.test(output) && !broken.test(output);
         console.log((ok ? 'ok   ' : 'FAIL ') + label);
         if (process.env.VERBOSE || !ok)
           console.log('     ' + output.replaceAll(home, '~').slice(0, 500));
